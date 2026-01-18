@@ -50,16 +50,19 @@ export function ProjectStudioPanel() {
 
   const handleGenerateDescription = () => {
     // Placeholder - will be implemented later
+    // TODO: Replace with toast notification
     alert('Generate from transcript coming soon!')
   }
 
   const handleAIGenerateThumbnail = () => {
     // Placeholder - will be implemented later
+    // TODO: Replace with toast notification
     alert('AI thumbnail generation coming soon!')
   }
 
   const handleManualEditThumbnail = () => {
     // Placeholder - will be implemented later
+    // TODO: Replace with toast notification
     alert('Manual thumbnail editor coming soon!')
   }
 
@@ -112,15 +115,12 @@ export function ProjectStudioPanel() {
               <span
                 key={tag}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-full bg-accent-muted text-accent-hover"
-                style={{
-                  background: 'var(--accent-muted)',
-                  color: 'var(--accent-hover)',
-                }}
               >
                 {tag}
                 <button
                   onClick={() => removeProjectTag(tag)}
                   className="hover:text-danger transition-colors"
+                  aria-label={`Remove ${tag} tag`}
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -133,9 +133,8 @@ export function ProjectStudioPanel() {
                 onChange={(e) => setNewTag(e.target.value)}
                 onKeyDown={handleKeyDown}
                 onBlur={() => {
-                  if (!newTag.trim()) {
-                    setIsAddingTag(false)
-                  }
+                  handleAddTag()
+                  setIsAddingTag(false)
                 }}
                 placeholder="tag name"
                 autoFocus
