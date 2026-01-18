@@ -37,6 +37,13 @@ export function ControlPanelNew() {
   const [transitionDuration, setTransitionDuration] = useState(0.5)
   const [whisperLoading, setWhisperLoading] = useState(false)
 
+  const getTabClassName = (tabName: 'controls' | 'studio') =>
+    `flex-1 px-3 py-2 text-sm font-medium ${
+      activeTab === tabName
+        ? 'text-accent border-b-2 border-accent'
+        : 'text-muted hover:text-primary'
+    }`
+
   const {
     assets,
     sequence,
@@ -155,234 +162,244 @@ export function ControlPanelNew() {
       </div>
 
       {/* Tab Bar */}
-      <div className="flex border-b border-subtle">
+      <div className="flex border-b border-subtle" role="tablist">
         <button
+          id="controls-tab"
+          role="tab"
+          aria-selected={activeTab === 'controls'}
+          aria-controls="controls-panel"
           onClick={() => setActiveTab('controls')}
-          className={`flex-1 px-3 py-2 text-sm font-medium ${activeTab === 'controls' ? 'text-accent border-b-2 border-accent' : 'text-muted hover:text-primary'}`}
+          className={getTabClassName('controls')}
         >
           Controls
         </button>
         <button
+          id="studio-tab"
+          role="tab"
+          aria-selected={activeTab === 'studio'}
+          aria-controls="studio-panel"
           onClick={() => setActiveTab('studio')}
-          className={`flex-1 px-3 py-2 text-sm font-medium ${activeTab === 'studio' ? 'text-accent border-b-2 border-accent' : 'text-muted hover:text-primary'}`}
+          className={getTabClassName('studio')}
         >
           Studio
         </button>
       </div>
 
       {activeTab === 'studio' ? (
-        <ProjectStudioPanel />
+        <div id="studio-panel" role="tabpanel" aria-labelledby="studio-tab">
+          <ProjectStudioPanel />
+        </div>
       ) : (
-        <>
+        <div id="controls-panel" role="tabpanel" aria-labelledby="controls-tab">
           {/* FFmpeg Section */}
-      <div className="p-4 border-b border-subtle">
-        {!ffmpegLoaded ? (
-          <button
-            onClick={handleLoadFFmpeg}
-            disabled={ffmpegLoading}
-            className="btn btn-primary w-full"
-          >
-            {ffmpegLoading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Loading FFmpeg...
-              </>
+          <div className="p-4 border-b border-subtle">
+            {!ffmpegLoaded ? (
+              <button
+                onClick={handleLoadFFmpeg}
+                disabled={ffmpegLoading}
+                className="btn btn-primary w-full"
+              >
+                {ffmpegLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Loading FFmpeg...
+                  </>
+                ) : (
+                  <>
+                    <Cpu className="w-4 h-4" />
+                    Load FFmpeg
+                  </>
+                )}
+              </button>
             ) : (
+              <div className="flex items-center justify-center gap-2 text-success text-sm">
+                <Check className="w-4 h-4" />
+                FFmpeg Ready
+              </div>
+            )}
+          </div>
+
+          {/* Silence Detection */}
+          <div className="p-4 border-b border-subtle space-y-4">
+            <div className="flex items-center gap-2 text-sm font-medium text-secondary">
+              <Volume2 className="w-4 h-4" />
+              Silence Detection
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <div className="flex justify-between text-xs mb-1.5">
+                  <span className="text-secondary">Threshold</span>
+                  <span className="text-primary font-medium">{silenceThreshold} dB</span>
+                </div>
+                <input
+                  type="range"
+                  min="-60"
+                  max="-20"
+                  step="1"
+                  value={silenceThreshold}
+                  onChange={(e) => setSilenceThreshold(parseInt(e.target.value))}
+                  className="slider w-full"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs mb-1.5">
+                  <span className="text-secondary">Min Duration</span>
+                  <span className="text-primary font-medium">{minSilenceDuration}s</span>
+                </div>
+                <input
+                  type="range"
+                  min="0.2"
+                  max="2"
+                  step="0.1"
+                  value={minSilenceDuration}
+                  onChange={(e) => setMinSilenceDuration(parseFloat(e.target.value))}
+                  className="slider w-full"
+                />
+              </div>
+            </div>
+
+            <button
+              onClick={handleAnalyzeSilence}
+              disabled={!selectedAsset || !ffmpegLoaded || isAnalyzing}
+              className="btn w-full"
+            >
+              {isAnalyzing ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Analyzing...
+                </>
+              ) : (
+                <>
+                  <Volume2 className="w-4 h-4" />
+                  Detect Silence
+                </>
+              )}
+            </button>
+
+            {selectedAsset?.silentSections && selectedAsset.silentSections.length > 0 && (
               <>
-                <Cpu className="w-4 h-4" />
-                Load FFmpeg
+                <div className="text-center">
+                  <span className="badge badge-warning">
+                    {selectedAsset.silentSections.length} silences found
+                  </span>
+                </div>
+                <button onClick={handleAutoGenerate} className="btn btn-success w-full">
+                  <Wand2 className="w-4 h-4" />
+                  Auto-Generate Cuts
+                </button>
               </>
             )}
-          </button>
-        ) : (
-          <div className="flex items-center justify-center gap-2 text-success text-sm">
-            <Check className="w-4 h-4" />
-            FFmpeg Ready
-          </div>
-        )}
-      </div>
-
-      {/* Silence Detection */}
-      <div className="p-4 border-b border-subtle space-y-4">
-        <div className="flex items-center gap-2 text-sm font-medium text-secondary">
-          <Volume2 className="w-4 h-4" />
-          Silence Detection
-        </div>
-
-        <div className="space-y-3">
-          <div>
-            <div className="flex justify-between text-xs mb-1.5">
-              <span className="text-secondary">Threshold</span>
-              <span className="text-primary font-medium">{silenceThreshold} dB</span>
-            </div>
-            <input
-              type="range"
-              min="-60"
-              max="-20"
-              step="1"
-              value={silenceThreshold}
-              onChange={(e) => setSilenceThreshold(parseInt(e.target.value))}
-              className="slider w-full"
-            />
           </div>
 
-          <div>
-            <div className="flex justify-between text-xs mb-1.5">
-              <span className="text-secondary">Min Duration</span>
-              <span className="text-primary font-medium">{minSilenceDuration}s</span>
+          {/* Transitions */}
+          <div className="p-4 border-b border-subtle space-y-4">
+            <div className="flex items-center gap-2 text-sm font-medium text-secondary">
+              <Sparkles className="w-4 h-4" />
+              Transitions
             </div>
-            <input
-              type="range"
-              min="0.2"
-              max="2"
-              step="0.1"
-              value={minSilenceDuration}
-              onChange={(e) => setMinSilenceDuration(parseFloat(e.target.value))}
-              className="slider w-full"
-            />
-          </div>
-        </div>
 
-        <button
-          onClick={handleAnalyzeSilence}
-          disabled={!selectedAsset || !ffmpegLoaded || isAnalyzing}
-          className="btn w-full"
-        >
-          {isAnalyzing ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Analyzing...
-            </>
-          ) : (
-            <>
-              <Volume2 className="w-4 h-4" />
-              Detect Silence
-            </>
-          )}
-        </button>
-
-        {selectedAsset?.silentSections && selectedAsset.silentSections.length > 0 && (
-          <>
-            <div className="text-center">
-              <span className="badge badge-warning">
-                {selectedAsset.silentSections.length} silences found
-              </span>
+            <div>
+              <div className="flex justify-between text-xs mb-1.5">
+                <span className="text-secondary">Duration</span>
+                <span className="text-primary font-medium">{transitionDuration}s</span>
+              </div>
+              <input
+                type="range"
+                min="0.1"
+                max="2"
+                step="0.1"
+                value={transitionDuration}
+                onChange={(e) => setTransitionDuration(parseFloat(e.target.value))}
+                className="slider w-full"
+              />
             </div>
-            <button onClick={handleAutoGenerate} className="btn btn-success w-full">
-              <Wand2 className="w-4 h-4" />
-              Auto-Generate Cuts
+
+            <button
+              onClick={handleApplyTransitions}
+              disabled={sequence.length < 2}
+              className="btn btn-primary w-full"
+            >
+              <Sparkles className="w-4 h-4" />
+              Apply Fade to All
             </button>
-          </>
-        )}
-      </div>
-
-      {/* Transitions */}
-      <div className="p-4 border-b border-subtle space-y-4">
-        <div className="flex items-center gap-2 text-sm font-medium text-secondary">
-          <Sparkles className="w-4 h-4" />
-          Transitions
-        </div>
-
-        <div>
-          <div className="flex justify-between text-xs mb-1.5">
-            <span className="text-secondary">Duration</span>
-            <span className="text-primary font-medium">{transitionDuration}s</span>
           </div>
-          <input
-            type="range"
-            min="0.1"
-            max="2"
-            step="0.1"
-            value={transitionDuration}
-            onChange={(e) => setTransitionDuration(parseFloat(e.target.value))}
-            className="slider w-full"
-          />
-        </div>
 
-        <button
-          onClick={handleApplyTransitions}
-          disabled={sequence.length < 2}
-          className="btn btn-primary w-full"
-        >
-          <Sparkles className="w-4 h-4" />
-          Apply Fade to All
-        </button>
-      </div>
-
-      {/* Transcription */}
-      <div className="p-4 border-b border-subtle space-y-4">
-        <div className="flex items-center gap-2 text-sm font-medium text-secondary">
-          <MessageSquare className="w-4 h-4" />
-          AI Transcription
-        </div>
-
-        <button
-          onClick={handleTranscribe}
-          disabled={!selectedAsset || !ffmpegLoaded || isTranscribing}
-          className="btn w-full"
-        >
-          {whisperLoading ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Loading Whisper...
-            </>
-          ) : isTranscribing ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Transcribing...
-            </>
-          ) : (
-            <>
+          {/* Transcription */}
+          <div className="p-4 border-b border-subtle space-y-4">
+            <div className="flex items-center gap-2 text-sm font-medium text-secondary">
               <MessageSquare className="w-4 h-4" />
-              Transcribe
-            </>
-          )}
-        </button>
-
-        <div className="flex items-center gap-1.5 text-xs text-muted">
-          <Info className="w-3 h-3" />
-          Uses Whisper AI (~75MB download)
-        </div>
-      </div>
-
-      {/* Sequence Stats */}
-      <div className="p-4 space-y-3">
-        <div className="flex items-center gap-2 text-sm font-medium text-secondary">
-          <Layers className="w-4 h-4" />
-          Sequence
-        </div>
-
-        <div className="grid grid-cols-3 gap-2">
-          <div className="bg-base rounded-lg p-2 text-center">
-            <div className="text-lg font-semibold text-primary">{assets.length}</div>
-            <div className="text-xs text-muted">Assets</div>
-          </div>
-          <div className="bg-base rounded-lg p-2 text-center">
-            <div className="text-lg font-semibold text-primary">{sequence.length}</div>
-            <div className="text-xs text-muted">Clips</div>
-          </div>
-          <div className="bg-base rounded-lg p-2 text-center">
-            <div className="text-lg font-semibold text-primary">
-              {sequence.filter((c) => c.transition).length}
+              AI Transcription
             </div>
-            <div className="text-xs text-muted">Transitions</div>
-          </div>
-        </div>
 
-        {sequence.length > 0 && (
-          <button
-            onClick={() => {
-              if (confirm('Clear entire sequence?')) {
-                clearSequence()
-              }
-            }}
-            className="btn btn-danger w-full"
-          >
-            <Trash2 className="w-4 h-4" />
-            Clear Sequence
-          </button>
-        )}
-      </div>
+            <button
+              onClick={handleTranscribe}
+              disabled={!selectedAsset || !ffmpegLoaded || isTranscribing}
+              className="btn w-full"
+            >
+              {whisperLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Loading Whisper...
+                </>
+              ) : isTranscribing ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Transcribing...
+                </>
+              ) : (
+                <>
+                  <MessageSquare className="w-4 h-4" />
+                  Transcribe
+                </>
+              )}
+            </button>
+
+            <div className="flex items-center gap-1.5 text-xs text-muted">
+              <Info className="w-3 h-3" />
+              Uses Whisper AI (~75MB download)
+            </div>
+          </div>
+
+          {/* Sequence Stats */}
+          <div className="p-4 space-y-3">
+            <div className="flex items-center gap-2 text-sm font-medium text-secondary">
+              <Layers className="w-4 h-4" />
+              Sequence
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div className="bg-base rounded-lg p-2 text-center">
+                <div className="text-lg font-semibold text-primary">{assets.length}</div>
+                <div className="text-xs text-muted">Assets</div>
+              </div>
+              <div className="bg-base rounded-lg p-2 text-center">
+                <div className="text-lg font-semibold text-primary">{sequence.length}</div>
+                <div className="text-xs text-muted">Clips</div>
+              </div>
+              <div className="bg-base rounded-lg p-2 text-center">
+                <div className="text-lg font-semibold text-primary">
+                  {sequence.filter((c) => c.transition).length}
+                </div>
+                <div className="text-xs text-muted">Transitions</div>
+              </div>
+            </div>
+
+            {sequence.length > 0 && (
+              <button
+                onClick={() => {
+                  if (confirm('Clear entire sequence?')) {
+                    clearSequence()
+                  }
+                }}
+                className="btn btn-danger w-full"
+              >
+                <Trash2 className="w-4 h-4" />
+                Clear Sequence
+              </button>
+            )}
+          </div>
 
           {/* Selected Asset Info */}
           {selectedAsset && (
@@ -397,7 +414,7 @@ export function ControlPanelNew() {
               </div>
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   )
