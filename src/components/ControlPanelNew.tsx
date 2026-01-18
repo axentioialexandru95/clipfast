@@ -28,8 +28,10 @@ import {
   FileVideo,
   Info,
 } from 'lucide-react'
+import { ProjectStudioPanel } from './ProjectStudioPanel'
 
 export function ControlPanelNew() {
+  const [activeTab, setActiveTab] = useState<'controls' | 'studio'>('controls')
   const [silenceThreshold, setSilenceThreshold] = useState(-40)
   const [minSilenceDuration, setMinSilenceDuration] = useState(0.5)
   const [transitionDuration, setTransitionDuration] = useState(0.5)
@@ -152,7 +154,27 @@ export function ControlPanelNew() {
         <span className="panel-title">Controls</span>
       </div>
 
-      {/* FFmpeg Section */}
+      {/* Tab Bar */}
+      <div className="flex border-b border-subtle">
+        <button
+          onClick={() => setActiveTab('controls')}
+          className={`flex-1 px-3 py-2 text-sm font-medium ${activeTab === 'controls' ? 'text-accent border-b-2 border-accent' : 'text-muted hover:text-primary'}`}
+        >
+          Controls
+        </button>
+        <button
+          onClick={() => setActiveTab('studio')}
+          className={`flex-1 px-3 py-2 text-sm font-medium ${activeTab === 'studio' ? 'text-accent border-b-2 border-accent' : 'text-muted hover:text-primary'}`}
+        >
+          Studio
+        </button>
+      </div>
+
+      {activeTab === 'studio' ? (
+        <ProjectStudioPanel />
+      ) : (
+        <>
+          {/* FFmpeg Section */}
       <div className="p-4 border-b border-subtle">
         {!ffmpegLoaded ? (
           <button
@@ -362,18 +384,20 @@ export function ControlPanelNew() {
         )}
       </div>
 
-      {/* Selected Asset Info */}
-      {selectedAsset && (
-        <div className="mt-auto p-4 bg-base border-t border-subtle">
-          <div className="flex items-center gap-2 text-xs text-muted mb-2">
-            <FileVideo className="w-3.5 h-3.5" />
-            Selected Asset
-          </div>
-          <div className="text-sm font-medium truncate">{selectedAsset.name}</div>
-          <div className="text-xs text-secondary mt-0.5">
-            {selectedAsset.width}x{selectedAsset.height} &middot; {Math.round(selectedAsset.duration)}s
-          </div>
-        </div>
+          {/* Selected Asset Info */}
+          {selectedAsset && (
+            <div className="mt-auto p-4 bg-base border-t border-subtle">
+              <div className="flex items-center gap-2 text-xs text-muted mb-2">
+                <FileVideo className="w-3.5 h-3.5" />
+                Selected Asset
+              </div>
+              <div className="text-sm font-medium truncate">{selectedAsset.name}</div>
+              <div className="text-xs text-secondary mt-0.5">
+                {selectedAsset.width}x{selectedAsset.height} &middot; {Math.round(selectedAsset.duration)}s
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   )
