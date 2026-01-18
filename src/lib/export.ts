@@ -181,7 +181,7 @@ async function concatenateTwo(file1: string, file2: string, output: string): Pro
 }
 
 export function downloadBlob(data: Uint8Array, filename: string): void {
-  const blob = new Blob([data], { type: 'video/mp4' })
+  const blob = new Blob([new Uint8Array(data)], { type: 'video/mp4' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url

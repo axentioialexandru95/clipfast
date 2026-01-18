@@ -1,6 +1,5 @@
 import type { TranscriptionResult, TranscriptionSegment } from '../types'
 
-let pipeline: any = null
 let transcriber: any = null
 
 export async function loadWhisper(

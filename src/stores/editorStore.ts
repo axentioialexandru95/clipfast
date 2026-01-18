@@ -1,27 +1,36 @@
 import { create } from 'zustand'
 import type {
-  VideoInfo,
+  Project,
+  MediaAsset,
+  SequenceClip,
+  ClipTransition,
   SilentSection,
-  CutPoint,
   TranscriptionResult,
   TransitionType,
+  ProjectFolder,
 } from '../types'
 
 interface EditorState {
-  // Video
-  videoFile: File | null
-  videoUrl: string | null
-  videoInfo: VideoInfo | null
+  // Project
+  project: Project | null
+  projectFolder: ProjectFolder | null
+  isDirty: boolean
+
+  // Media Library
+  assets: MediaAsset[]
+  selectedAssetId: string | null
+
+  // Sequence
+  sequence: SequenceClip[]
+  selectedClipId: string | null
+
+  // Playback
   currentTime: number
   isPlaying: boolean
+  previewMode: 'clip' | 'sequence'  // Preview single clip or full sequence
 
   // Analysis
-  silentSections: SilentSection[]
   isAnalyzing: boolean
-
-  // Editing
-  cutPoints: CutPoint[]
-  selectedCutPoint: string | null
 
   // Transcription
   transcription: TranscriptionResult | null
@@ -30,172 +39,434 @@ interface EditorState {
   // Export
   isExporting: boolean
   exportProgress: number
+  exportStage: string
 
   // FFmpeg
   ffmpegLoaded: boolean
   ffmpegLoading: boolean
 
-  // Actions
-  setVideoFile: (file: File | null) => void
-  setVideoInfo: (info: VideoInfo | null) => void
+  // Computed
+  getAssetById: (id: string) => MediaAsset | undefined
+  getClipById: (id: string) => SequenceClip | undefined
+  getSelectedAsset: () => MediaAsset | undefined
+  getSelectedClip: () => SequenceClip | undefined
+  getSequenceDuration: () => number
+  getClipDuration: (clip: SequenceClip) => number
+
+  // Project Actions
+  newProject: (name: string, folder: ProjectFolder) => void
+  loadProject: (project: Project, folder: ProjectFolder) => void
+  closeProject: () => void
+  setProjectName: (name: string) => void
+  markDirty: () => void
+  markClean: () => void
+
+  // Asset Actions
+  addAsset: (asset: MediaAsset) => void
+  removeAsset: (id: string) => void
+  updateAsset: (id: string, updates: Partial<MediaAsset>) => void
+  setSelectedAsset: (id: string | null) => void
+  setAssetSilentSections: (id: string, sections: SilentSection[]) => void
+
+  // Sequence Actions
+  addClipToSequence: (assetId: string, atIndex?: number) => void
+  removeClipFromSequence: (clipId: string) => void
+  moveClip: (clipId: string, toIndex: number) => void
+  updateClip: (clipId: string, updates: Partial<SequenceClip>) => void
+  setSelectedClip: (id: string | null) => void
+  setClipInOut: (clipId: string, inPoint: number, outPoint: number) => void
+  setClipTransition: (clipId: string, transition: ClipTransition | undefined) => void
+  applyTransitionToAll: (type: TransitionType, duration: number) => void
+  splitClipAtTime: (clipId: string, splitTime: number) => void
+  clearSequence: () => void
+
+  // Playback Actions
   setCurrentTime: (time: number) => void
   setIsPlaying: (playing: boolean) => void
-  setSilentSections: (sections: SilentSection[]) => void
+  setPreviewMode: (mode: 'clip' | 'sequence') => void
+
+  // Analysis Actions
   setIsAnalyzing: (analyzing: boolean) => void
-  addCutPoint: (time: number) => void
-  removeCutPoint: (id: string) => void
-  updateCutPoint: (id: string, updates: Partial<CutPoint>) => void
-  setSelectedCutPoint: (id: string | null) => void
-  setTransitionForCutPoint: (
-    id: string,
-    transition: TransitionType,
-    duration: number
-  ) => void
-  applyTransitionToAll: (transition: TransitionType, duration: number) => void
-  autoGenerateCutPoints: () => void
+  autoGenerateCutsFromSilence: (assetId: string) => void
+
+  // Transcription Actions
   setTranscription: (result: TranscriptionResult | null) => void
   setIsTranscribing: (transcribing: boolean) => void
+
+  // Export Actions
   setIsExporting: (exporting: boolean) => void
   setExportProgress: (progress: number) => void
+  setExportStage: (stage: string) => void
+
+  // FFmpeg Actions
   setFFmpegLoaded: (loaded: boolean) => void
   setFFmpegLoading: (loading: boolean) => void
+
+  // Full Reset
   reset: () => void
 }
 
 const generateId = () => Math.random().toString(36).substring(2, 9)
 
+const createEmptyProject = (name: string): Project => ({
+  id: generateId(),
+  name,
+  version: '1.0',
+  assets: [],
+  sequence: [],
+  createdAt: new Date().toISOString(),
+  modifiedAt: new Date().toISOString(),
+})
+
 export const useEditorStore = create<EditorState>((set, get) => ({
   // Initial state
-  videoFile: null,
-  videoUrl: null,
-  videoInfo: null,
+  project: null,
+  projectFolder: null,
+  isDirty: false,
+  assets: [],
+  selectedAssetId: null,
+  sequence: [],
+  selectedClipId: null,
   currentTime: 0,
   isPlaying: false,
-  silentSections: [],
+  previewMode: 'sequence',
   isAnalyzing: false,
-  cutPoints: [],
-  selectedCutPoint: null,
   transcription: null,
   isTranscribing: false,
   isExporting: false,
   exportProgress: 0,
+  exportStage: '',
   ffmpegLoaded: false,
   ffmpegLoading: false,
 
-  // Actions
-  setVideoFile: (file) => {
-    const prevUrl = get().videoUrl
-    if (prevUrl) {
-      URL.revokeObjectURL(prevUrl)
-    }
+  // Computed getters
+  getAssetById: (id) => get().assets.find((a) => a.id === id),
+  getClipById: (id) => get().sequence.find((c) => c.id === id),
+  getSelectedAsset: () => {
+    const { assets, selectedAssetId } = get()
+    return assets.find((a) => a.id === selectedAssetId)
+  },
+  getSelectedClip: () => {
+    const { sequence, selectedClipId } = get()
+    return sequence.find((c) => c.id === selectedClipId)
+  },
+  getSequenceDuration: () => {
+    const { sequence } = get()
+    return sequence.reduce((total, clip) => {
+      const duration = clip.outPoint - clip.inPoint
+      return total + duration
+    }, 0)
+  },
+  getClipDuration: (clip) => clip.outPoint - clip.inPoint,
+
+  // Project Actions
+  newProject: (name, folder) => {
+    const project = createEmptyProject(name)
     set({
-      videoFile: file,
-      videoUrl: file ? URL.createObjectURL(file) : null,
-      silentSections: [],
-      cutPoints: [],
+      project,
+      projectFolder: folder,
+      assets: [],
+      sequence: [],
+      selectedAssetId: null,
+      selectedClipId: null,
+      currentTime: 0,
       transcription: null,
+      isDirty: false,
     })
   },
 
-  setVideoInfo: (info) => set({ videoInfo: info }),
+  loadProject: (project, folder) => {
+    // Revoke old URLs
+    get().assets.forEach((a) => {
+      if (a.url) URL.revokeObjectURL(a.url)
+    })
+
+    set({
+      project,
+      projectFolder: folder,
+      assets: project.assets,
+      sequence: project.sequence,
+      transcription: project.transcription || null,
+      selectedAssetId: null,
+      selectedClipId: null,
+      currentTime: 0,
+      isDirty: false,
+    })
+  },
+
+  closeProject: () => {
+    get().assets.forEach((a) => {
+      if (a.url) URL.revokeObjectURL(a.url)
+    })
+
+    set({
+      project: null,
+      projectFolder: null,
+      assets: [],
+      sequence: [],
+      selectedAssetId: null,
+      selectedClipId: null,
+      currentTime: 0,
+      transcription: null,
+      isDirty: false,
+    })
+  },
+
+  setProjectName: (name) => {
+    const { project } = get()
+    if (!project) return
+    set({
+      project: { ...project, name, modifiedAt: new Date().toISOString() },
+      isDirty: true,
+    })
+  },
+
+  markDirty: () => set({ isDirty: true }),
+  markClean: () => set({ isDirty: false }),
+
+  // Asset Actions
+  addAsset: (asset) => {
+    set((state) => ({
+      assets: [...state.assets, asset],
+      isDirty: true,
+    }))
+  },
+
+  removeAsset: (id) => {
+    const { sequence } = get()
+    // Also remove any clips using this asset
+    const newSequence = sequence.filter((c) => c.assetId !== id)
+
+    set((state) => ({
+      assets: state.assets.filter((a) => a.id !== id),
+      sequence: newSequence,
+      selectedAssetId: state.selectedAssetId === id ? null : state.selectedAssetId,
+      isDirty: true,
+    }))
+  },
+
+  updateAsset: (id, updates) => {
+    set((state) => ({
+      assets: state.assets.map((a) => (a.id === id ? { ...a, ...updates } : a)),
+      isDirty: true,
+    }))
+  },
+
+  setSelectedAsset: (id) => set({ selectedAssetId: id }),
+
+  setAssetSilentSections: (id, sections) => {
+    set((state) => ({
+      assets: state.assets.map((a) =>
+        a.id === id ? { ...a, silentSections: sections } : a
+      ),
+      isDirty: true,
+    }))
+  },
+
+  // Sequence Actions
+  addClipToSequence: (assetId, atIndex) => {
+    const asset = get().assets.find((a) => a.id === assetId)
+    if (!asset) return
+
+    const newClip: SequenceClip = {
+      id: generateId(),
+      assetId,
+      inPoint: 0,
+      outPoint: asset.duration,
+    }
+
+    set((state) => {
+      const newSequence = [...state.sequence]
+      if (atIndex !== undefined && atIndex >= 0 && atIndex <= newSequence.length) {
+        newSequence.splice(atIndex, 0, newClip)
+      } else {
+        newSequence.push(newClip)
+      }
+      return { sequence: newSequence, isDirty: true }
+    })
+  },
+
+  removeClipFromSequence: (clipId) => {
+    set((state) => ({
+      sequence: state.sequence.filter((c) => c.id !== clipId),
+      selectedClipId: state.selectedClipId === clipId ? null : state.selectedClipId,
+      isDirty: true,
+    }))
+  },
+
+  moveClip: (clipId, toIndex) => {
+    set((state) => {
+      const currentIndex = state.sequence.findIndex((c) => c.id === clipId)
+      if (currentIndex === -1 || currentIndex === toIndex) return state
+
+      const newSequence = [...state.sequence]
+      const [clip] = newSequence.splice(currentIndex, 1)
+      newSequence.splice(toIndex, 0, clip)
+
+      return { sequence: newSequence, isDirty: true }
+    })
+  },
+
+  updateClip: (clipId, updates) => {
+    set((state) => ({
+      sequence: state.sequence.map((c) =>
+        c.id === clipId ? { ...c, ...updates } : c
+      ),
+      isDirty: true,
+    }))
+  },
+
+  setSelectedClip: (id) => set({ selectedClipId: id }),
+
+  setClipInOut: (clipId, inPoint, outPoint) => {
+    set((state) => ({
+      sequence: state.sequence.map((c) =>
+        c.id === clipId ? { ...c, inPoint, outPoint } : c
+      ),
+      isDirty: true,
+    }))
+  },
+
+  setClipTransition: (clipId, transition) => {
+    set((state) => ({
+      sequence: state.sequence.map((c) =>
+        c.id === clipId ? { ...c, transition } : c
+      ),
+      isDirty: true,
+    }))
+  },
+
+  applyTransitionToAll: (type, duration) => {
+    set((state) => ({
+      sequence: state.sequence.map((c, i) =>
+        // Don't add transition to last clip
+        i < state.sequence.length - 1
+          ? { ...c, transition: { type, duration } }
+          : { ...c, transition: undefined }
+      ),
+      isDirty: true,
+    }))
+  },
+
+  splitClipAtTime: (clipId, splitTime) => {
+    const state = get()
+    const clipIndex = state.sequence.findIndex((c) => c.id === clipId)
+    if (clipIndex === -1) return
+
+    const clip = state.sequence[clipIndex]
+    const clipDuration = clip.outPoint - clip.inPoint
+
+    // splitTime is relative to clip start (0 to clipDuration)
+    if (splitTime <= 0 || splitTime >= clipDuration) return
+
+    const absoluteSplitPoint = clip.inPoint + splitTime
+
+    // Create two new clips
+    const firstClip: SequenceClip = {
+      ...clip,
+      id: generateId(),
+      outPoint: absoluteSplitPoint,
+    }
+
+    const secondClip: SequenceClip = {
+      id: generateId(),
+      assetId: clip.assetId,
+      inPoint: absoluteSplitPoint,
+      outPoint: clip.outPoint,
+      transition: clip.transition,
+    }
+
+    // Replace original clip with the two new clips
+    const newSequence = [...state.sequence]
+    newSequence.splice(clipIndex, 1, firstClip, secondClip)
+
+    set({ sequence: newSequence, isDirty: true })
+  },
+
+  clearSequence: () => {
+    set({ sequence: [], selectedClipId: null, isDirty: true })
+  },
+
+  // Playback Actions
   setCurrentTime: (time) => set({ currentTime: time }),
   setIsPlaying: (playing) => set({ isPlaying: playing }),
-  setSilentSections: (sections) => set({ silentSections: sections }),
+  setPreviewMode: (mode) => set({ previewMode: mode }),
+
+  // Analysis Actions
   setIsAnalyzing: (analyzing) => set({ isAnalyzing: analyzing }),
 
-  addCutPoint: (time) => {
-    const { cutPoints } = get()
-    // Don't add duplicate cut points at same time
-    if (cutPoints.some((cp) => Math.abs(cp.time - time) < 0.1)) return
+  autoGenerateCutsFromSilence: (assetId) => {
+    const asset = get().assets.find((a) => a.id === assetId)
+    if (!asset?.silentSections?.length) return
 
-    set({
-      cutPoints: [
-        ...cutPoints,
-        {
+    // Generate clips from speech sections (gaps between silences)
+    const silences = asset.silentSections
+    const clips: SequenceClip[] = []
+
+    let lastEnd = 0
+    for (const silence of silences) {
+      if (silence.start > lastEnd) {
+        // Speech section before this silence
+        clips.push({
           id: generateId(),
-          time,
-          transition: null,
-          transitionDuration: 0.5,
-        },
-      ].sort((a, b) => a.time - b.time),
-    })
+          assetId,
+          inPoint: lastEnd,
+          outPoint: silence.start,
+          transition: { type: 'fade', duration: 0.3 },
+        })
+      }
+      lastEnd = silence.end
+    }
+
+    // Add final section if there's content after last silence
+    if (lastEnd < asset.duration) {
+      clips.push({
+        id: generateId(),
+        assetId,
+        inPoint: lastEnd,
+        outPoint: asset.duration,
+      })
+    }
+
+    set({ sequence: clips, isDirty: true })
   },
 
-  removeCutPoint: (id) => {
-    set({ cutPoints: get().cutPoints.filter((cp) => cp.id !== id) })
-  },
-
-  updateCutPoint: (id, updates) => {
-    set({
-      cutPoints: get().cutPoints.map((cp) =>
-        cp.id === id ? { ...cp, ...updates } : cp
-      ),
-    })
-  },
-
-  setSelectedCutPoint: (id) => set({ selectedCutPoint: id }),
-
-  setTransitionForCutPoint: (id, transition, duration) => {
-    set({
-      cutPoints: get().cutPoints.map((cp) =>
-        cp.id === id
-          ? { ...cp, transition, transitionDuration: duration }
-          : cp
-      ),
-    })
-  },
-
-  applyTransitionToAll: (transition, duration) => {
-    set({
-      cutPoints: get().cutPoints.map((cp) => ({
-        ...cp,
-        transition,
-        transitionDuration: duration,
-      })),
-    })
-  },
-
-  autoGenerateCutPoints: () => {
-    const { silentSections, videoInfo } = get()
-    if (!videoInfo) return
-
-    // Generate cut points at the end of each silent section
-    const newCutPoints: CutPoint[] = silentSections.map((section) => ({
-      id: generateId(),
-      time: section.end,
-      transition: 'fade' as TransitionType,
-      transitionDuration: 0.5,
-    }))
-
-    set({ cutPoints: newCutPoints })
-  },
-
-  setTranscription: (result) => set({ transcription: result }),
+  // Transcription Actions
+  setTranscription: (result) => set({ transcription: result, isDirty: true }),
   setIsTranscribing: (transcribing) => set({ isTranscribing: transcribing }),
+
+  // Export Actions
   setIsExporting: (exporting) => set({ isExporting: exporting }),
   setExportProgress: (progress) => set({ exportProgress: progress }),
+  setExportStage: (stage) => set({ exportStage: stage }),
+
+  // FFmpeg Actions
   setFFmpegLoaded: (loaded) => set({ ffmpegLoaded: loaded }),
   setFFmpegLoading: (loading) => set({ ffmpegLoading: loading }),
 
+  // Full Reset
   reset: () => {
-    const prevUrl = get().videoUrl
-    if (prevUrl) {
-      URL.revokeObjectURL(prevUrl)
-    }
+    get().assets.forEach((a) => {
+      if (a.url) URL.revokeObjectURL(a.url)
+    })
+
     set({
-      videoFile: null,
-      videoUrl: null,
-      videoInfo: null,
+      project: null,
+      projectFolder: null,
+      isDirty: false,
+      assets: [],
+      selectedAssetId: null,
+      sequence: [],
+      selectedClipId: null,
       currentTime: 0,
       isPlaying: false,
-      silentSections: [],
+      previewMode: 'sequence',
       isAnalyzing: false,
-      cutPoints: [],
-      selectedCutPoint: null,
       transcription: null,
       isTranscribing: false,
       isExporting: false,
       exportProgress: 0,
+      exportStage: '',
     })
   },
 }))

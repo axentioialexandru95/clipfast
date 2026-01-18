@@ -1,3 +1,60 @@
+// ============================================
+// MEDIA ASSET - A source file in the library
+// ============================================
+export interface MediaAsset {
+  id: string
+  relativePath: string          // e.g., "media/clip1.mp4"
+  handle?: FileSystemFileHandle // Browser file handle
+  url: string                   // Object URL for playback
+  name: string
+  duration: number
+  width: number
+  height: number
+  fps: number
+  codec: string
+  thumbnail?: string            // Base64 data URL
+  silentSections?: SilentSection[]
+}
+
+// ============================================
+// SEQUENCE CLIP - A clip placed in the timeline
+// ============================================
+export interface SequenceClip {
+  id: string
+  assetId: string              // References MediaAsset.id
+  inPoint: number              // Start time in source
+  outPoint: number             // End time in source
+  transition?: ClipTransition  // Transition TO next clip
+}
+
+export interface ClipTransition {
+  type: TransitionType
+  duration: number
+}
+
+// ============================================
+// PROJECT - The complete project state
+// ============================================
+export interface Project {
+  id: string
+  name: string
+  version: string
+  assets: MediaAsset[]
+  sequence: SequenceClip[]     // Ordered = timeline order
+  transcription?: TranscriptionResult
+  createdAt: string
+  modifiedAt: string
+}
+
+// Project metadata stored in folder handle
+export interface ProjectFolder {
+  handle: FileSystemDirectoryHandle
+  path: string
+}
+
+// ============================================
+// LEGACY TYPES (kept for compatibility)
+// ============================================
 export interface VideoInfo {
   duration: number
   width: number
@@ -31,6 +88,9 @@ export interface TranscriptionResult {
   fullText: string
 }
 
+// ============================================
+// TRANSITIONS
+// ============================================
 export type TransitionType =
   | 'fade'
   | 'fadeblack'
@@ -62,8 +122,40 @@ export interface TransitionDefinition {
   category: 'fade' | 'wipe' | 'slide' | 'shape' | 'other'
 }
 
+// ============================================
+// SILENCE DETECTION
+// ============================================
 export interface SilenceDetectorOptions {
   threshold: number
   minDuration: number
   padding: number
 }
+
+// ============================================
+// FILE SYSTEM ACCESS API - Window extensions
+// ============================================
+// Note: FileSystemHandle types are built into TypeScript lib.dom
+// We only need to extend Window for the picker methods
+
+declare global {
+  interface Window {
+    showDirectoryPicker?: (options?: DirectoryPickerOptions) => Promise<FileSystemDirectoryHandle>
+    showOpenFilePicker?: (options?: OpenFilePickerOptions) => Promise<FileSystemFileHandle[]>
+  }
+}
+
+interface DirectoryPickerOptions {
+  id?: string
+  mode?: 'read' | 'readwrite'
+  startIn?: 'desktop' | 'documents' | 'downloads' | 'music' | 'pictures' | 'videos'
+}
+
+interface OpenFilePickerOptions {
+  multiple?: boolean
+  types?: Array<{
+    description?: string
+    accept: Record<string, string[]>
+  }>
+}
+
+export {}
