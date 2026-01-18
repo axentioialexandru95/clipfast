@@ -51,6 +51,7 @@ function App() {
     isDirty,
     assets,
     sequence,
+    studioSettings,
     ffmpegLoaded,
     newProject,
     loadProject: loadProjectToStore,
@@ -78,6 +79,7 @@ function App() {
           ...project,
           assets,
           sequence,
+          studioSettings: studioSettings ?? undefined,
         })
         markClean()
         console.log('[AutoSave] Project saved')
@@ -87,7 +89,7 @@ function App() {
     }, 2000)
 
     return () => clearTimeout(timeout)
-  }, [project, projectFolder, isDirty, assets, sequence, markClean])
+  }, [project, projectFolder, isDirty, assets, sequence, studioSettings, markClean])
 
   // Resize handlers
   useEffect(() => {
@@ -192,6 +194,7 @@ function App() {
         ...project,
         assets,
         sequence,
+        studioSettings: studioSettings ?? undefined,
       })
       markClean()
     } catch (e) {
