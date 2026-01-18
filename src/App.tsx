@@ -1,11 +1,13 @@
 import { useState, useEffect, useRef } from 'react'
 import { useEditorStore } from './stores/editorStore'
+import { useProfileStore } from './stores/profileStore'
 import { MediaLibrary } from './components/MediaLibrary'
 import { SequenceTimeline } from './components/SequenceTimeline'
 import { VideoPreviewNew } from './components/VideoPreviewNew'
 import { ControlPanelNew } from './components/ControlPanelNew'
 import { ExportModalNew } from './components/ExportModalNew'
 import { ThumbnailGenerator } from './components/ThumbnailGenerator'
+import { BusinessProfileSetup } from './components/BusinessProfileSetup'
 import {
   isFileSystemAccessSupported,
   pickDirectory,
@@ -25,11 +27,13 @@ import {
   AlertTriangle,
   Loader2,
   ImageIcon,
+  Settings,
 } from 'lucide-react'
 
 function App() {
   const [showExportModal, setShowExportModal] = useState(false)
   const [showThumbnailGenerator, setShowThumbnailGenerator] = useState(false)
+  const [showProfileSetup, setShowProfileSetup] = useState(false)
   const [isCreatingProject, setIsCreatingProject] = useState(false)
   const [projectNameInput, setProjectNameInput] = useState('')
   const [showNewProjectDialog, setShowNewProjectDialog] = useState(false)
@@ -54,8 +58,15 @@ function App() {
     markClean,
   } = useEditorStore()
 
+  const { profile, isLoaded: profileLoaded, loadProfile } = useProfileStore()
+
   // Check browser support
   const isSupported = isFileSystemAccessSupported()
+
+  // Load business profile on mount
+  useEffect(() => {
+    loadProfile()
+  }, [loadProfile])
 
   // Auto-save effect
   useEffect(() => {
@@ -267,7 +278,53 @@ function App() {
               </button>
             </div>
 
-            <div className="mt-10 p-4 bg-surface rounded-xl border border-subtle">
+            {/* Business Profile Card */}
+            {profileLoaded && (
+              <div className="mt-6 p-4 bg-surface rounded-xl border border-subtle">
+                {profile ? (
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-lg bg-accent/20 flex items-center justify-center">
+                        <Settings className="w-5 h-5 text-accent" />
+                      </div>
+                      <div>
+                        <div className="font-medium text-sm">{profile.name}</div>
+                        <div className="flex items-center gap-1.5 mt-1">
+                          {Object.values(profile.brandColors).map((color, i) => (
+                            <div
+                              key={i}
+                              className="w-4 h-4 rounded"
+                              style={{ backgroundColor: color }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setShowProfileSetup(true)}
+                      className="btn btn-sm"
+                    >
+                      Edit Profile
+                    </button>
+                  </div>
+                ) : (
+                  <div className="text-center py-2">
+                    <div className="text-sm text-secondary mb-3">
+                      Set up your brand for consistent thumbnails and exports
+                    </div>
+                    <button
+                      onClick={() => setShowProfileSetup(true)}
+                      className="btn btn-primary btn-sm"
+                    >
+                      <Settings className="w-4 h-4" />
+                      Set Up Your Brand
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="mt-6 p-4 bg-surface rounded-xl border border-subtle">
               <h3 className="text-sm font-medium mb-3 text-secondary">Features</h3>
               <div className="grid grid-cols-3 gap-3 text-center">
                 <div className="p-3 bg-base rounded-lg">
@@ -343,6 +400,11 @@ function App() {
             </div>
           </div>
         )}
+
+        {/* Business Profile Setup Modal */}
+        {showProfileSetup && (
+          <BusinessProfileSetup onClose={() => setShowProfileSetup(false)} />
+        )}
       </div>
     )
   }
@@ -371,6 +433,13 @@ function App() {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowProfileSetup(true)}
+            className="btn btn-ghost btn-sm"
+            title="Business Profile Settings"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
           <button
             onClick={handleCloseProject}
             className="btn btn-ghost btn-sm"
@@ -475,6 +544,11 @@ function App() {
       {/* Thumbnail Generator */}
       {showThumbnailGenerator && (
         <ThumbnailGenerator onClose={() => setShowThumbnailGenerator(false)} />
+      )}
+
+      {/* Business Profile Setup Modal */}
+      {showProfileSetup && (
+        <BusinessProfileSetup onClose={() => setShowProfileSetup(false)} />
       )}
     </div>
   )
