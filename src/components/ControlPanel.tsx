@@ -10,21 +10,31 @@ import {
   detectSilence,
   analyzeAudioFromArrayBuffer,
 } from '../lib/silence'
+import {
+  loadWhisper,
+  isWhisperLoaded,
+  transcribeFromAudioBuffer,
+} from '../lib/whisper'
 
 export function ControlPanel() {
   const [silenceThreshold, setSilenceThreshold] = useState(-40)
   const [minSilenceDuration, setMinSilenceDuration] = useState(0.5)
+  const [whisperLoading, setWhisperLoading] = useState(false)
+  const [whisperLoaded, setWhisperLoaded] = useState(false)
 
   const {
     videoFile,
     ffmpegLoaded,
     ffmpegLoading,
     isAnalyzing,
+    isTranscribing,
     silentSections,
     setFFmpegLoaded,
     setFFmpegLoading,
     setIsAnalyzing,
+    setIsTranscribing,
     setSilentSections,
+    setTranscription,
     autoGenerateCutPoints,
     reset,
   } = useEditorStore()
@@ -49,16 +59,9 @@ export function ControlPanel() {
 
     setIsAnalyzing(true)
     try {
-      // Write video to FFmpeg filesystem
       await writeFile('input.mp4', videoFile)
-
-      // Extract audio
       await extractAudio('input.mp4', 'audio.wav')
-
-      // Read audio file
       const audioData = await readFile('audio.wav')
-
-      // Decode and analyze
       const audioBuffer = await analyzeAudioFromArrayBuffer(audioData.buffer)
       const sections = await detectSilence(audioBuffer, {
         threshold: silenceThreshold,
@@ -72,6 +75,42 @@ export function ControlPanel() {
       alert('Failed to analyze video. Check console for details.')
     } finally {
       setIsAnalyzing(false)
+    }
+  }
+
+  const handleTranscribe = async () => {
+    if (!videoFile || !ffmpegLoaded) return
+
+    setIsTranscribing(true)
+    try {
+      // Load Whisper if not loaded
+      if (!isWhisperLoaded()) {
+        setWhisperLoading(true)
+        await loadWhisper((progress) => {
+          console.log(`Loading Whisper: ${progress}%`)
+        })
+        setWhisperLoaded(true)
+        setWhisperLoading(false)
+      }
+
+      // Extract audio if not already done
+      await writeFile('input.mp4', videoFile)
+      await extractAudio('input.mp4', 'audio_whisper.wav')
+      const audioData = await readFile('audio_whisper.wav')
+      const audioBuffer = await analyzeAudioFromArrayBuffer(audioData.buffer)
+
+      // Transcribe
+      const result = await transcribeFromAudioBuffer(audioBuffer, (progress) => {
+        console.log(`Transcribing: ${progress}%`)
+      })
+
+      setTranscription(result)
+      console.log(`Transcription complete: ${result.segments.length} segments`)
+    } catch (error) {
+      console.error('Failed to transcribe:', error)
+      alert('Failed to transcribe video. Check console for details.')
+    } finally {
+      setIsTranscribing(false)
     }
   }
 
@@ -152,6 +191,25 @@ export function ControlPanel() {
           Auto-Generate Cuts ({silentSections.length})
         </button>
       )}
+
+      {/* Transcription */}
+      <div className="border-t border-gray-700 pt-4">
+        <h4 className="text-sm font-medium text-gray-400 mb-3">Transcription</h4>
+        <button
+          onClick={handleTranscribe}
+          disabled={!videoFile || !ffmpegLoaded || isTranscribing}
+          className="w-full py-2 bg-indigo-600 rounded hover:bg-indigo-700 transition-colors disabled:opacity-50"
+        >
+          {whisperLoading
+            ? 'Loading Whisper...'
+            : isTranscribing
+              ? 'Transcribing...'
+              : 'Transcribe (AI Captions)'}
+        </button>
+        <p className="text-xs text-gray-500 mt-1 text-center">
+          Uses Whisper AI (~75MB download)
+        </p>
+      </div>
 
       {/* Reset button */}
       {videoFile && (

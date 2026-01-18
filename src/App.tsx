@@ -1,15 +1,19 @@
+import { useState } from 'react'
 import { useEditorStore } from './stores/editorStore'
 import { VideoUploader } from './components/VideoUploader'
 import { VideoPreview } from './components/VideoPreview'
 import { Timeline } from './components/Timeline'
 import { TransitionPicker } from './components/TransitionPicker'
 import { ControlPanel } from './components/ControlPanel'
+import { CaptionEditor } from './components/CaptionEditor'
+import { ExportModal } from './components/ExportModal'
 
 function App() {
-  const { videoFile } = useEditorStore()
+  const [showExportModal, setShowExportModal] = useState(false)
+  const { videoFile, ffmpegLoaded } = useEditorStore()
 
   return (
-    <div className="min-h-screen bg-gray-950">
+    <div className="min-h-screen bg-gray-950 pb-12">
       {/* Header */}
       <header className="border-b border-gray-800 px-6 py-4">
         <div className="flex items-center justify-between">
@@ -17,10 +21,19 @@ function App() {
             <span className="text-blue-500">Clip</span>Fast
           </h1>
           <div className="flex items-center gap-4">
-            <button className="px-4 py-2 bg-gray-800 rounded hover:bg-gray-700 transition-colors">
-              Settings
-            </button>
-            <button className="px-4 py-2 bg-green-600 rounded hover:bg-green-700 transition-colors">
+            <a
+              href="https://github.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2 bg-gray-800 rounded hover:bg-gray-700 transition-colors"
+            >
+              GitHub
+            </a>
+            <button
+              onClick={() => setShowExportModal(true)}
+              disabled={!videoFile || !ffmpegLoaded}
+              className="px-4 py-2 bg-green-600 rounded hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
               Export
             </button>
           </div>
@@ -41,6 +54,20 @@ function App() {
                 <br />
                 Everything runs in your browser - no uploads required.
               </p>
+              <div className="mt-6 flex justify-center gap-8 text-xs">
+                <div>
+                  <div className="text-2xl mb-1">🔇</div>
+                  <div>Auto Silence Removal</div>
+                </div>
+                <div>
+                  <div className="text-2xl mb-1">✨</div>
+                  <div>20+ Transitions</div>
+                </div>
+                <div>
+                  <div className="text-2xl mb-1">📝</div>
+                  <div>AI Captions</div>
+                </div>
+              </div>
             </div>
           </div>
         ) : (
@@ -55,6 +82,7 @@ function App() {
             <div className="space-y-4">
               <ControlPanel />
               <TransitionPicker />
+              <CaptionEditor />
             </div>
           </div>
         )}
@@ -67,6 +95,12 @@ function App() {
           <span>All processing happens locally in your browser</span>
         </div>
       </footer>
+
+      {/* Export Modal */}
+      <ExportModal
+        isOpen={showExportModal}
+        onClose={() => setShowExportModal(false)}
+      />
     </div>
   )
 }
