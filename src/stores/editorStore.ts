@@ -8,7 +8,10 @@ import type {
   TranscriptionResult,
   TransitionType,
   ProjectFolder,
+  ProjectStudioSettings,
+  GeneratedThumbnail,
 } from '../types'
+import { createDefaultStudioSettings } from '../lib/studio'
 
 interface EditorState {
   // Project
@@ -40,6 +43,9 @@ interface EditorState {
   isExporting: boolean
   exportProgress: number
   exportStage: string
+
+  // Studio Settings
+  studioSettings: ProjectStudioSettings | null
 
   // FFmpeg
   ffmpegLoaded: boolean
@@ -102,6 +108,17 @@ interface EditorState {
   setFFmpegLoaded: (loaded: boolean) => void
   setFFmpegLoading: (loading: boolean) => void
 
+  // Studio Settings Actions
+  initStudioSettings: () => void
+  setStudioSettings: (settings: Partial<ProjectStudioSettings>) => void
+  setProjectTitle: (title: string) => void
+  setProjectDescription: (description: string) => void
+  addProjectTag: (tag: string) => void
+  removeProjectTag: (tag: string) => void
+  addGeneratedThumbnail: (thumbnail: GeneratedThumbnail) => void
+  removeGeneratedThumbnail: (id: string) => void
+  setUseCustomProfile: (useCustom: boolean) => void
+
   // Full Reset
   reset: () => void
 }
@@ -138,6 +155,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   exportStage: '',
   ffmpegLoaded: false,
   ffmpegLoading: false,
+  studioSettings: null,
 
   // Computed getters
   getAssetById: (id) => get().assets.find((a) => a.id === id),
@@ -172,6 +190,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       currentTime: 0,
       transcription: null,
       isDirty: false,
+      studioSettings: createDefaultStudioSettings(),
     })
   },
 
@@ -187,6 +206,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       assets: project.assets,
       sequence: project.sequence,
       transcription: project.transcription || null,
+      studioSettings: project.studioSettings || createDefaultStudioSettings(),
       selectedAssetId: null,
       selectedClipId: null,
       currentTime: 0,
@@ -209,6 +229,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       currentTime: 0,
       transcription: null,
       isDirty: false,
+      studioSettings: null,
     })
   },
 
@@ -444,6 +465,85 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   setFFmpegLoaded: (loaded) => set({ ffmpegLoaded: loaded }),
   setFFmpegLoading: (loading) => set({ ffmpegLoading: loading }),
 
+  // Studio Settings Actions
+  initStudioSettings: () => {
+    const { studioSettings } = get()
+    if (!studioSettings) {
+      set({ studioSettings: createDefaultStudioSettings() })
+    }
+  },
+
+  setStudioSettings: (settings) => {
+    const current = get().studioSettings || createDefaultStudioSettings()
+    set({
+      studioSettings: { ...current, ...settings },
+      isDirty: true,
+    })
+  },
+
+  setProjectTitle: (title) => {
+    const current = get().studioSettings || createDefaultStudioSettings()
+    set({
+      studioSettings: { ...current, title },
+      isDirty: true,
+    })
+  },
+
+  setProjectDescription: (description) => {
+    const current = get().studioSettings || createDefaultStudioSettings()
+    set({
+      studioSettings: { ...current, description },
+      isDirty: true,
+    })
+  },
+
+  addProjectTag: (tag) => {
+    const current = get().studioSettings || createDefaultStudioSettings()
+    if (current.tags.includes(tag)) return
+    set({
+      studioSettings: { ...current, tags: [...current.tags, tag] },
+      isDirty: true,
+    })
+  },
+
+  removeProjectTag: (tag) => {
+    const current = get().studioSettings || createDefaultStudioSettings()
+    set({
+      studioSettings: { ...current, tags: current.tags.filter((t) => t !== tag) },
+      isDirty: true,
+    })
+  },
+
+  addGeneratedThumbnail: (thumbnail) => {
+    const current = get().studioSettings || createDefaultStudioSettings()
+    set({
+      studioSettings: {
+        ...current,
+        generatedThumbnails: [...current.generatedThumbnails, thumbnail],
+      },
+      isDirty: true,
+    })
+  },
+
+  removeGeneratedThumbnail: (id) => {
+    const current = get().studioSettings || createDefaultStudioSettings()
+    set({
+      studioSettings: {
+        ...current,
+        generatedThumbnails: current.generatedThumbnails.filter((t) => t.id !== id),
+      },
+      isDirty: true,
+    })
+  },
+
+  setUseCustomProfile: (useCustom) => {
+    const current = get().studioSettings || createDefaultStudioSettings()
+    set({
+      studioSettings: { ...current, useCustomProfile: useCustom },
+      isDirty: true,
+    })
+  },
+
   // Full Reset
   reset: () => {
     get().assets.forEach((a) => {
@@ -467,6 +567,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       isExporting: false,
       exportProgress: 0,
       exportStage: '',
+      studioSettings: null,
     })
   },
 }))
